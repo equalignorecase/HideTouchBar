@@ -21,12 +21,18 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundColor(.orange)
                     if state.needsAccessibility {
-                        Button("เปิดตั้งค่า Accessibility") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                                NSWorkspace.shared.open(url)
+                        HStack(spacing: 8) {
+                            Button("ขอสิทธิ์ Accessibility") {
+                                HotKeyManager.requestAccessibilityPermission()
                             }
+                            .font(.caption)
+                            Button("เปิดตั้งค่าระบบ") {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .font(.caption)
                         }
-                        .font(.caption)
                     }
                 }
             }
@@ -44,7 +50,7 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 420, height: 420)
+        .frame(width: 430, height: 460)
         .onDisappear {
             stopRecording()
         }
@@ -109,9 +115,25 @@ struct SettingsView: View {
     }
 
     private var shortcutSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("ปุ่มลัดเปิด–ปิด Touch Bar")
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("ปุ่มลัดเปิด–ปิด Touch Bar")
+                    .font(.headline)
+                Spacer()
+                Picker(
+                    "",
+                    selection: Binding(
+                        get: { state.preferredTapCount },
+                        set: { state.setTapCount($0) }
+                    )
+                ) {
+                    Text("กด 2 ครั้ง").tag(2)
+                    Text("กด 1 ครั้ง").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 165)
+            }
 
             HStack(spacing: 8) {
                 Button {
@@ -209,10 +231,13 @@ struct SettingsView: View {
 
     private var shortcutHelperText: String {
         if state.isRecordingShortcut {
-            return "กดปุ่มเดี่ยวอะไรก็ได้ (เช่น `, F1, Space, Right ⌥) หรือกดร่วมกับ ⌘/⌥/⌃/⇧"
+            return "กดปุ่มที่ต้องการ 1 ครั้งเพื่อบันทึก (เช่น Command, Option, Control, Shift, F1–F12 หรือปุ่มผสม)"
         }
         if isSinglePrintableActive {
-            return "ตั้งเป็นปุ่มเดี่ยวแล้ว ปุ่มนี้จะถูกใช้สลับ Touch Bar แทนการพิมพ์ปกติ"
+            return "ตั้งเป็นปุ่มตัวอักษรเดี่ยว ปุ่มนี้จะถูกดักจับแทนการพิมพ์ปกติ"
+        }
+        if state.preferredTapCount == 2 {
+            return "โหมดกด 2 ครั้ง: กดปุ่มเดิมซ้ำ 2 ครั้งติดกันภายใน 0.4 วินาทีเพื่อสลับเปิด–ปิด"
         }
         return "คลิกที่ช่องด้านบนเพื่อตั้งค่าได้ทุกปุ่ม ทั้งปุ่มเดี่ยวและปุ่มผสม"
     }
@@ -228,7 +253,12 @@ struct SettingsView: View {
 
                 // Caps Lock does not send a normal release transition; bind immediately.
                 if keyCode == UInt16(kVK_CapsLock) {
-                    let shortcut = HotKeyShortcut(keyCode: UInt32(keyCode), carbonModifiers: 0, isModifierOnly: true)
+                    let shortcut = HotKeyShortcut(
+                        keyCode: UInt32(keyCode),
+                        carbonModifiers: 0,
+                        isModifierOnly: true,
+                        tapCount: state.preferredTapCount
+                    )
                     state.updateShortcut(shortcut)
                     stopRecording()
                     return nil
@@ -245,7 +275,12 @@ struct SettingsView: View {
                 if isPressed && otherModifiers.isEmpty {
                     pendingModifierKeyCode = keyCode
                 } else if !isPressed && pendingModifierKeyCode == keyCode {
-                    let shortcut = HotKeyShortcut(keyCode: UInt32(keyCode), carbonModifiers: 0, isModifierOnly: true)
+                    let shortcut = HotKeyShortcut(
+                        keyCode: UInt32(keyCode),
+                        carbonModifiers: 0,
+                        isModifierOnly: true,
+                        tapCount: state.preferredTapCount
+                    )
                     state.updateShortcut(shortcut)
                     stopRecording()
                 } else {
@@ -254,7 +289,7 @@ struct SettingsView: View {
                 return nil
             }
 
-            // Regular keyDown: allow ANY key, with or without modifiers (single key supported).
+            // Regular keyDown: allow ANY key, with or without modifiers.
             pendingModifierKeyCode = nil
             let keyCode = event.keyCode
             if HotKeyShortcut.isModifierOnlyKey(keyCode) {
@@ -265,7 +300,8 @@ struct SettingsView: View {
             let newShortcut = HotKeyShortcut(
                 keyCode: UInt32(keyCode),
                 carbonModifiers: HotKeyShortcut.carbonModifiers(from: modifiers),
-                isModifierOnly: false
+                isModifierOnly: false,
+                tapCount: state.preferredTapCount
             )
             state.updateShortcut(newShortcut)
             stopRecording()

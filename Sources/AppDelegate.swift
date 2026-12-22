@@ -23,6 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         setupHotKey()
         setupTouchBarObservers()
 
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(appDidBecomeActive),
+            name: NSApplication.didBecomeActiveNotification,
+            object: nil
+        )
+
         applyTouchBarState(hidden: state.isTouchBarHidden)
         refreshMenuAndIcon()
 
@@ -34,6 +41,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showSettingsWindow()
         return true
+    }
+
+    @objc private func appDidBecomeActive() {
+        // Re-check Accessibility trust when returning from System Settings.
+        if state.needsAccessibility && !state.isRecordingShortcut {
+            applyHotKeyRegistration(state.shortcut)
+        }
     }
 
     private func setupStateBindings() {

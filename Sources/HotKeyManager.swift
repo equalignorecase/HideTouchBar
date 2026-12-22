@@ -6,26 +6,31 @@ struct HotKeyShortcut: Equatable, Codable {
     var keyCode: UInt32
     var carbonModifiers: UInt32
     var isModifierOnly: Bool
+    var tapCount: Int
 
-    // Default: Control + Option + T
+    // Default: double-tap Left Command
     static let defaultShortcut = HotKeyShortcut(
-        keyCode: UInt32(kVK_ANSI_T),
-        carbonModifiers: UInt32(controlKey | optionKey),
-        isModifierOnly: false
+        keyCode: UInt32(kVK_Command),
+        carbonModifiers: 0,
+        isModifierOnly: true,
+        tapCount: 2
     )
 
-    init(keyCode: UInt32, carbonModifiers: UInt32, isModifierOnly: Bool = false) {
+    init(keyCode: UInt32, carbonModifiers: UInt32, isModifierOnly: Bool = false, tapCount: Int = 2) {
         self.keyCode = keyCode
         self.carbonModifiers = carbonModifiers
         self.isModifierOnly = isModifierOnly
+        self.tapCount = max(1, min(2, tapCount))
     }
 
-    // Backwards-compatible decoding for preferences saved before isModifierOnly existed.
+    // Backwards-compatible decoding for older saved preferences.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.keyCode = try container.decode(UInt32.self, forKey: .keyCode)
         self.carbonModifiers = try container.decode(UInt32.self, forKey: .carbonModifiers)
         self.isModifierOnly = try container.decodeIfPresent(Bool.self, forKey: .isModifierOnly) ?? false
+        let decodedTaps = try container.decodeIfPresent(Int.self, forKey: .tapCount) ?? 2
+        self.tapCount = max(1, min(2, decodedTaps))
     }
 
     var cocoaModifiers: NSEvent.ModifierFlags {
@@ -42,21 +47,24 @@ struct HotKeyShortcut: Equatable, Codable {
     }
 
     var menuKeyEquivalent: String {
-        guard !isModifierOnly, carbonModifiers != 0 else { return "" }
+        guard !isModifierOnly, tapCount == 1, carbonModifiers != 0 else { return "" }
         return Self.keyEquivalentString(for: keyCode)
     }
 
     var displayString: String {
+        let base: String
         if isModifierOnly {
-            return Self.keyDisplayName(for: keyCode)
+            base = Self.keyDisplayName(for: keyCode)
+        } else {
+            var parts: [String] = []
+            if (carbonModifiers & UInt32(controlKey)) != 0 { parts.append("⌃") }
+            if (carbonModifiers & UInt32(optionKey)) != 0 { parts.append("⌥") }
+            if (carbonModifiers & UInt32(shiftKey)) != 0 { parts.append("⇧") }
+            if (carbonModifiers & UInt32(cmdKey)) != 0 { parts.append("⌘") }
+            parts.append(Self.keyDisplayName(for: keyCode))
+            base = parts.joined(separator: " ")
         }
-        var parts: [String] = []
-        if (carbonModifiers & UInt32(controlKey)) != 0 { parts.append("⌃") }
-        if (carbonModifiers & UInt32(optionKey)) != 0 { parts.append("⌥") }
-        if (carbonModifiers & UInt32(shiftKey)) != 0 { parts.append("⇧") }
-        if (carbonModifiers & UInt32(cmdKey)) != 0 { parts.append("⌘") }
-        parts.append(Self.keyDisplayName(for: keyCode))
-        return parts.joined(separator: " ")
+        return tapCount == 2 ? "\(base) ×2" : base
     }
 
     static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
@@ -185,15 +193,19 @@ enum HotKeyRegistrationResult {
 final class HotKeyManager {
     private static let hotKeySignature: OSType = 0x4854_4252 // 'HTBR'
     private static let hotKeyIDValue: UInt32 = 1
+    private static let doubleTapWindow: TimeInterval = 0.4
 
     private var eventHandlerRef: EventHandlerRef?
     private var hotKeyRef: EventHotKeyRef?
+    private var activeTapCount = 1
+    private var lastCarbonPressTime: TimeInterval?
 
-    // Used only when the user binds a bare modifier key (e.g. Right Option, Fn, Caps Lock).
+    // Used when the user binds a bare modifier key (e.g. Left Command, Right Option, Fn, Caps Lock).
     private var globalModifierMonitor: Any?
     private var localModifierMonitor: Any?
     private var watchedModifierKeyCode: UInt16?
     private var modifierKeyDown = false
+    private var lastModifierTapReleaseTime: TimeInterval?
 
     private let onTrigger: () -> Void
 
@@ -207,6 +219,12 @@ final class HotKeyManager {
         if let handler = eventHandlerRef {
             RemoveEventHandler(handler)
         }
+    }
+
+    static func requestAccessibilityPermission() {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let options = [key: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
     }
 
     private func installHandler() {
@@ -236,7 +254,7 @@ final class HotKeyManager {
             }
             let manager = Unmanaged<HotKeyManager>.fromOpaque(userData).takeUnretainedValue()
             DispatchQueue.main.async {
-                manager.onTrigger()
+                manager.handleCarbonHotKeyPress()
             }
             return noErr
         }
@@ -251,10 +269,26 @@ final class HotKeyManager {
         )
     }
 
+    private func handleCarbonHotKeyPress() {
+        if activeTapCount <= 1 {
+            onTrigger()
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = lastCarbonPressTime, now - last <= Self.doubleTapWindow {
+            lastCarbonPressTime = nil
+            onTrigger()
+        } else {
+            lastCarbonPressTime = now
+        }
+    }
+
     @discardableResult
     func register(_ shortcut: HotKeyShortcut?) -> HotKeyRegistrationResult {
         unregister()
         guard let shortcut = shortcut else { return .registered }
+
+        activeTapCount = shortcut.tapCount
 
         if shortcut.isModifierOnly {
             return registerModifierTap(keyCode: UInt16(shortcut.keyCode))
@@ -290,11 +324,14 @@ final class HotKeyManager {
         }
         watchedModifierKeyCode = nil
         modifierKeyDown = false
+        lastCarbonPressTime = nil
+        lastModifierTapReleaseTime = nil
     }
 
     private func registerModifierTap(keyCode: UInt16) -> HotKeyRegistrationResult {
         watchedModifierKeyCode = keyCode
         modifierKeyDown = false
+        lastModifierTapReleaseTime = nil
 
         globalModifierMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
             self?.handleModifierMonitorEvent(event)
@@ -311,23 +348,25 @@ final class HotKeyManager {
         guard let targetKeyCode = watchedModifierKeyCode else { return }
 
         if event.type == .keyDown {
-            // Another key was pressed while holding the modifier, so this is a combo, not a bare tap.
+            // Another key was pressed (e.g. Cmd+C), so cancel any pending bare modifier tap.
             modifierKeyDown = false
+            lastModifierTapReleaseTime = nil
             return
         }
 
         guard event.type == .flagsChanged, event.keyCode == targetKeyCode else {
             if event.type == .flagsChanged {
                 modifierKeyDown = false
+                lastModifierTapReleaseTime = nil
             }
             return
         }
 
-        // Caps Lock toggles on each press rather than clean press/release.
+        let now = ProcessInfo.processInfo.systemUptime
+
+        // Caps Lock toggles state on each press rather than sending a press/release pair.
         if targetKeyCode == UInt16(kVK_CapsLock) {
-            DispatchQueue.main.async { [weak self] in
-                self?.onTrigger()
-            }
+            completeModifierTap(at: now)
             return
         }
 
@@ -338,14 +377,33 @@ final class HotKeyManager {
             .subtracting(flag)
 
         if isPressed && otherModifiers.isEmpty {
+            if let last = lastModifierTapReleaseTime, now - last > Self.doubleTapWindow {
+                lastModifierTapReleaseTime = nil
+            }
             modifierKeyDown = true
         } else if !isPressed && modifierKeyDown {
             modifierKeyDown = false
+            completeModifierTap(at: now)
+        } else {
+            modifierKeyDown = false
+            lastModifierTapReleaseTime = nil
+        }
+    }
+
+    private func completeModifierTap(at now: TimeInterval) {
+        if activeTapCount <= 1 {
+            DispatchQueue.main.async { [weak self] in
+                self?.onTrigger()
+            }
+            return
+        }
+        if let last = lastModifierTapReleaseTime, now - last <= Self.doubleTapWindow {
+            lastModifierTapReleaseTime = nil
             DispatchQueue.main.async { [weak self] in
                 self?.onTrigger()
             }
         } else {
-            modifierKeyDown = false
+            lastModifierTapReleaseTime = now
         }
     }
 }
