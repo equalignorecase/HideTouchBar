@@ -17,10 +17,21 @@
 
 - MacBook Pro ที่มี Touch Bar
 - macOS 13 ขึ้นไป
-- Xcode Command Line Tools (ติดตั้งได้ด้วยคำสั่ง `xcode-select --install`)
+- Xcode Command Line Tools เฉพาะเมื่อ build เอง (ติดตั้งได้ด้วยคำสั่ง `xcode-select --install`)
 - บัญชีผู้ใช้แบบ Administrator (ไม่ต้องใช้ `sudo`)
 
 ## การติดตั้ง
+
+### ดาวน์โหลด DMG
+
+1. ดาวน์โหลดไฟล์ `.dmg` จาก [Releases](https://github.com/equalignorecase/HideTouchBar/releases/latest) แล้วเปิดไฟล์
+2. ลาก `hidetouchbar` ไปที่ `Applications`
+3. เปิดแอป แอปยังไม่ได้ notarize กับ Apple macOS จึงจะบล็อกการเปิดครั้งแรก ให้ไปที่ **System Settings > Privacy & Security** แล้วกด **Open Anyway**
+4. ถ้าต้องการให้เปิดเองเมื่อ Login ให้เปิดสวิตช์ในหน้าตั้งค่าของแอป
+
+รองรับ Apple Silicon และ Intel (เวอร์ชัน Intel ยังไม่ได้ทดสอบบนเครื่องจริง)
+
+### Build เอง
 
 ```sh
 git clone https://github.com/equalignorecase/HideTouchBar.git
@@ -79,6 +90,7 @@ open -a /Applications/hidetouchbar.app
 - `Sources/AppDelegate.swift` - จัดการ Menu Bar, หน้าต่างตั้งค่า และตัวรับแจ้งเตือนจากระบบ
 - `Sources/main.swift` - จุดเริ่มต้นโปรแกรมและโหมด CLI
 - `Scripts/make_icon.swift` - วาดไอคอนแอป (`Resources/AppIcon.icns`)
+- `Scripts/make_dmg.sh` - สร้างไฟล์ DMG แบบ universal ไว้ใน `dist/`
 - `install.sh` / `uninstall.sh` - สคริปต์ติดตั้งและถอนการติดตั้ง
 
 ## การถอนการติดตั้ง
