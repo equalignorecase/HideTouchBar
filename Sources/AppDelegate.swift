@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         applyTouchBarState(hidden: state.isTouchBarHidden)
         refreshMenuAndIcon()
 
-        if openWindowOnLaunch {
+        if openWindowOnLaunch && !LoginItem.launchedAtLogin {
             showSettingsWindow()
         }
     }
@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
     }
 
     @objc private func appDidBecomeActive() {
+        state.refreshLaunchAtLogin()
         // Re-check Accessibility trust when returning from System Settings.
         if state.needsAccessibility && !state.isRecordingShortcut {
             applyHotKeyRegistration(state.shortcut)

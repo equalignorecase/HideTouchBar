@@ -10,8 +10,6 @@ final class AppState: ObservableObject {
         static let preferredTapCount = "preferredTapCount"
     }
 
-    static let launchAgentLabel = "com.local.hidetouchbar"
-
     @Published var isTouchBarHidden: Bool
     @Published var shortcut: HotKeyShortcut?
     @Published var preferredTapCount: Int
@@ -54,7 +52,7 @@ final class AppState: ObservableObject {
             self.preferredTapCount = HotKeyShortcut.defaultShortcut.tapCount
         }
 
-        self.launchAtLogin = Self.isLaunchAgentInstalled()
+        self.launchAtLogin = LoginItem.isEnabled
     }
 
     func setTouchBarHidden(_ hidden: Bool) {
@@ -103,54 +101,21 @@ final class AppState: ObservableObject {
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
-        let agentURL = Self.launchAgentURL
-        if enabled {
-            let executablePath = Bundle.main.executablePath
-                ?? "\(NSHomeDirectory())/Applications/hidetouchbar.app/Contents/MacOS/hidetouchbar"
-            let plist: [String: Any] = [
-                "Label": Self.launchAgentLabel,
-                "ProgramArguments": [executablePath, "--background"],
-                "RunAtLoad": true,
-                "LimitLoadToSessionType": "Aqua",
-                "ProcessType": "Interactive",
-            ]
-            do {
-                try FileManager.default.createDirectory(
-                    at: agentURL.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                let data = try PropertyListSerialization.data(
-                    fromPropertyList: plist,
-                    format: .xml,
-                    options: 0
-                )
-                try data.write(to: agentURL, options: .atomic)
-                launchAtLogin = true
-                statusMessage = nil
-            } catch {
-                launchAtLogin = Self.isLaunchAgentInstalled()
-                statusMessage = "ไม่สามารถบันทึก LaunchAgent ได้: \(error.localizedDescription)"
-            }
-        } else {
-            do {
-                if FileManager.default.fileExists(atPath: agentURL.path) {
-                    try FileManager.default.removeItem(at: agentURL)
-                }
-                launchAtLogin = false
-                statusMessage = nil
-            } catch {
-                launchAtLogin = Self.isLaunchAgentInstalled()
-                statusMessage = "ไม่สามารถลบ LaunchAgent ได้: \(error.localizedDescription)"
-            }
+        do {
+            try LoginItem.set(enabled: enabled)
+            statusMessage = nil
+        } catch {
+            statusMessage = "ไม่สามารถเปลี่ยนการเปิดอัตโนมัติเมื่อ Login ได้: \(error.localizedDescription)"
+        }
+        refreshLaunchAtLogin()
+        if enabled && LoginItem.needsApproval {
+            statusMessage = "เปิดสวิตช์ hidetouchbar ใน System Settings > General > Login Items"
+            LoginItem.openSystemSettings()
         }
     }
 
-    private static var launchAgentURL: URL {
-        URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/LaunchAgents/\(launchAgentLabel).plist")
-    }
-
-    private static func isLaunchAgentInstalled() -> Bool {
-        FileManager.default.fileExists(atPath: launchAgentURL.path)
+    /// The user can also change this in System Settings.
+    func refreshLaunchAtLogin() {
+        launchAtLogin = LoginItem.isEnabled
     }
 }

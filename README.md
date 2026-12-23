@@ -10,14 +10,15 @@
 - **โหมดกด 2 ครั้ง (Double-tap) และกด 1 ครั้ง:** เลือกรูปแบบการกดได้จากหน้าตั้งค่า เช่น กด `Left Command` 2 ครั้งติดกันภายใน 0.4 วินาทีเพื่อสลับเปิดหรือปิด (ไม่รบกวนคีย์ลัดปกติอย่าง `Command + C` / `Command + V`)
 - **กำหนดปุ่มลัดได้ทุกปุ่ม:** รองรับทั้งปุ่ม Modifier เดี่ยว (`Left/Right Command`, `Option`, `Control`, `Shift`, `Fn`, `Caps Lock`), ปุ่มเดี่ยวทั่วไป (`F1-F20`, `` ` ``, `Space`, `Esc`, `Delete`, Numpad) และปุ่มผสม ค่าเริ่มต้นคือ `Left Command` กด 2 ครั้ง
 - **ปิด Touch Bar อัตโนมัติ:** คอยสั่งดับหน้าจอ Touch Bar กลับทันทีเมื่อมีเหตุการณ์ปลุกหน้าจอ เช่น หลัง Login หรือตื่นจาก Sleep (สามารถเปิดหรือปิดตัวเลือกนี้ได้ในหน้าตั้งค่า)
-- **เปิดอัตโนมัติเมื่อ Login:** จัดการ LaunchAgent จากสวิตช์ในหน้า UI ได้โดยตรง
+- **เปิดอัตโนมัติเมื่อ Login:** เปิดหรือปิดได้จากสวิตช์ในหน้า UI หรือใน System Settings > General > Login Items
 - **รองรับการใช้งานผ่าน Terminal (CLI):** สั่ง `off`, `on` หรือ `toggle` ได้จากบรรทัดคำสั่ง
 
 ## ความต้องการของระบบ
 
 - MacBook Pro ที่มี Touch Bar
+- macOS 13 ขึ้นไป
 - Xcode Command Line Tools (ติดตั้งได้ด้วยคำสั่ง `xcode-select --install`)
-- ไม่ต้องใช้สิทธิ์ `sudo`
+- บัญชีผู้ใช้แบบ Administrator (ไม่ต้องใช้ `sudo`)
 
 ## การติดตั้ง
 
@@ -27,7 +28,9 @@ cd HideTouchBar
 ./install.sh
 ```
 
-สคริปต์จะ build แอปไปที่ `~/Applications/hidetouchbar.app`, สร้าง LaunchAgent ที่ `~/Library/LaunchAgents/com.local.hidetouchbar.plist` และเริ่มทำงานทันที
+สคริปต์จะ build แอปไปที่ `/Applications/hidetouchbar.app`, ตั้งให้เปิดอัตโนมัติเมื่อ Login และเริ่มทำงานทันที หากเคยติดตั้งเวอร์ชันเก่าใน `~/Applications` สคริปต์จะลบแอปและ LaunchAgent เดิมให้
+
+แอปเซ็นแบบ ad-hoc เมื่อติดตั้งเวอร์ชันใหม่อาจต้องอนุญาตสิทธิ์ Accessibility อีกครั้ง
 
 ## วิธีใช้งาน
 
@@ -39,7 +42,7 @@ cd HideTouchBar
 - หรือเปิดแอปซ้ำจาก Finder, Spotlight หรือ Terminal:
 
 ```sh
-open -a ~/Applications/hidetouchbar.app
+open -a /Applications/hidetouchbar.app
 ```
 
 ### การกำหนดปุ่มลัด
@@ -54,9 +57,10 @@ open -a ~/Applications/hidetouchbar.app
 ### ผ่าน Terminal (CLI)
 
 ```sh
-~/Applications/hidetouchbar.app/Contents/MacOS/hidetouchbar off
-~/Applications/hidetouchbar.app/Contents/MacOS/hidetouchbar on
-~/Applications/hidetouchbar.app/Contents/MacOS/hidetouchbar toggle
+/Applications/hidetouchbar.app/Contents/MacOS/hidetouchbar off
+/Applications/hidetouchbar.app/Contents/MacOS/hidetouchbar on
+/Applications/hidetouchbar.app/Contents/MacOS/hidetouchbar toggle
+/Applications/hidetouchbar.app/Contents/MacOS/hidetouchbar login status   # หรือ login on, login off
 ```
 
 ## หลักการทำงานโดยย่อ
@@ -69,10 +73,12 @@ open -a ~/Applications/hidetouchbar.app
 
 - `Sources/TouchBarController.swift` - ส่วนเชื่อมต่อ `DFRBrightness` และ `DFRFoundation`
 - `Sources/HotKeyManager.swift` - จัดการ Global Hotkey, Double-tap และการแปลงชื่อปุ่ม
-- `Sources/AppState.swift` - เก็บสถานะ, บันทึกค่าลง `UserDefaults` และจัดการ LaunchAgent
+- `Sources/AppState.swift` - เก็บสถานะและบันทึกค่าลง `UserDefaults`
+- `Sources/LoginItem.swift` - เปิดแอปอัตโนมัติเมื่อ Login ผ่าน `SMAppService`
 - `Sources/SettingsView.swift` - หน้าต่าง UI ตั้งค่าและตัวบันทึกปุ่มลัด
 - `Sources/AppDelegate.swift` - จัดการ Menu Bar, หน้าต่างตั้งค่า และตัวรับแจ้งเตือนจากระบบ
 - `Sources/main.swift` - จุดเริ่มต้นโปรแกรมและโหมด CLI
+- `Scripts/make_icon.swift` - วาดไอคอนแอป (`Resources/AppIcon.icns`)
 - `install.sh` / `uninstall.sh` - สคริปต์ติดตั้งและถอนการติดตั้ง
 
 ## การถอนการติดตั้ง
@@ -81,11 +87,11 @@ open -a ~/Applications/hidetouchbar.app
 ./uninstall.sh
 ```
 
-สคริปต์จะหยุดการทำงานของแอป เปิดไฟ Touch Bar กลับมา และลบทั้งแอปและ LaunchAgent ออกทั้งหมด
+สคริปต์จะหยุดการทำงานของแอป เปิดไฟ Touch Bar กลับมา และลบทั้งแอปและรายการ Login Items ออกทั้งหมด
 
 ## ข้อจำกัด
 
-- ช่วงหน้าจอ Login ก่อนเข้าบัญชีผู้ใช้ Touch Bar จะยังสว่างอยู่ เนื่องจาก LaunchAgent เริ่มทำงานหลัง Login
+- ช่วงหน้าจอ Login ก่อนเข้าบัญชีผู้ใช้ Touch Bar จะยังสว่างอยู่ เนื่องจากแอปเริ่มทำงานหลัง Login
 - แอปพึ่งพา Private Framework ของ macOS การอัปเดต macOS เวอร์ชันใหญ่อาจส่งผลต่อความเข้ากันได้
 - เป็นการปิดไฟแผงจอทางซอฟต์แวร์เพื่อซ่อนอาการกระพริบหรือเส้นแตก ไม่ใช่การซ่อมฮาร์ดแวร์
 

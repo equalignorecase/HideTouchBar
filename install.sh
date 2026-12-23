@@ -1,13 +1,14 @@
 #!/bin/bash
-# Builds hidetouchbar, installs it to ~/Applications, and starts it now and at login.
+# Builds hidetouchbar, installs it to /Applications, and starts it now and at login.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 
 LABEL=com.local.hidetouchbar
-APP="$HOME/Applications/hidetouchbar.app"
+APP="/Applications/hidetouchbar.app"
 BINARY="$APP/Contents/MacOS/hidetouchbar"
-AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
+OLD_APP="$HOME/Applications/hidetouchbar.app"
+OLD_AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
 DOMAIN="gui/$(id -u)"
 
 if ! command -v swiftc >/dev/null; then
@@ -15,48 +16,47 @@ if ! command -v swiftc >/dev/null; then
     exit 1
 fi
 
-# Stop a running copy before replacing its binary.
-if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
-    launchctl bootout "$DOMAIN/$LABEL"
-    for _ in $(seq 50); do
-        launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break
-        sleep 0.2
-    done
+if [ ! -w /Applications ]; then
+    echo "Cannot write to /Applications: run this from an administrator account." >&2
+    exit 1
 fi
 
-mkdir -p "$APP/Contents/MacOS" "$HOME/Library/LaunchAgents"
-cp Info.plist "$APP/Contents/Info.plist"
-swiftc -O Sources/*.swift -o "$BINARY"
-codesign --force --sign - "$APP"
+# Build in a temporary folder so a failed build leaves the installed app alone.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+NEW="$STAGE/hidetouchbar.app"
+mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources"
+cp Info.plist "$NEW/Contents/Info.plist"
+cp Resources/AppIcon.icns "$NEW/Contents/Resources/AppIcon.icns"
+swiftc -O Sources/*.swift -o "$NEW/Contents/MacOS/hidetouchbar"
+codesign --force --sign - "$NEW"
 
-cat > "$AGENT" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>$LABEL</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>$BINARY</string>
-        <string>--background</string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>LimitLoadToSessionType</key>
-    <string>Aqua</string>
-    <key>ProcessType</key>
-    <string>Interactive</string>
-</dict>
-</plist>
-EOF
+# Older versions ran from ~/Applications through a LaunchAgent.
+if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+    launchctl bootout "$DOMAIN/$LABEL"
+fi
+rm -f "$OLD_AGENT"
 
-launchctl bootstrap "$DOMAIN" "$AGENT"
+# Stop a running copy before replacing it.
+pkill -x -U "$(id -u)" hidetouchbar || true
+for _ in $(seq 50); do
+    pgrep -x -U "$(id -u)" hidetouchbar >/dev/null || break
+    sleep 0.2
+done
+
+rm -rf "$APP" "$OLD_APP"
+ditto "$NEW" "$APP"
+
+if ! "$BINARY" login on; then
+    echo "Could not turn on opening at login. Turn it on in the app's settings window." >&2
+fi
+
+open "$APP" --args --background
 
 sleep 2
-if ! launchctl print "$DOMAIN/$LABEL" | grep -q 'state = running'; then
+if ! pgrep -x -U "$(id -u)" hidetouchbar >/dev/null; then
     echo "hidetouchbar did not stay running. Run '$BINARY off' to see the error." >&2
     exit 1
 fi
 
-echo "hidetouchbar is running! Open settings from the menu bar icon or run: open -a \"$APP\""
+echo "hidetouchbar is running! Open settings from the menu bar icon or run: open \"$APP\""
