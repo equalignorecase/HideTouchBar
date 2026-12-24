@@ -8,6 +8,7 @@ final class AppState: ObservableObject {
         static let autoHideOnWake = "autoHideOnWake"
         static let keepOff = "keepOff"
         static let preferredTapCount = "preferredTapCount"
+        static let language = "language"
     }
 
     @Published var isTouchBarHidden: Bool
@@ -17,15 +18,19 @@ final class AppState: ObservableObject {
     @Published var launchAtLogin: Bool
     @Published var isRecordingShortcut: Bool = false
     @Published var needsAccessibility: Bool = false
-    @Published var statusMessage: String?
+    @Published var statusMessage: StatusMessage?
+    @Published var language: AppLanguage
 
     var onShortcutChanged: ((HotKeyShortcut?) -> Void)?
     var onToggleRequested: ((Bool) -> Void)?
     var onRecordingChanged: ((Bool) -> Void)?
+    var onLanguageChanged: (() -> Void)?
 
     private let defaults = UserDefaults.standard
 
     init() {
+        self.language = defaults.string(forKey: Keys.language).flatMap(AppLanguage.init) ?? .thai
+
         if defaults.object(forKey: Keys.autoHideOnWake) == nil {
             self.autoHideOnWake = true
         } else {
@@ -95,6 +100,12 @@ final class AppState: ObservableObject {
         defaults.set(enabled, forKey: Keys.autoHideOnWake)
     }
 
+    func setLanguage(_ newLanguage: AppLanguage) {
+        language = newLanguage
+        defaults.set(newLanguage.rawValue, forKey: Keys.language)
+        onLanguageChanged?()
+    }
+
     func setRecording(_ recording: Bool) {
         isRecordingShortcut = recording
         onRecordingChanged?(recording)
@@ -105,11 +116,11 @@ final class AppState: ObservableObject {
             try LoginItem.set(enabled: enabled)
             statusMessage = nil
         } catch {
-            statusMessage = "ไม่สามารถเปลี่ยนการเปิดอัตโนมัติเมื่อ Login ได้: \(error.localizedDescription)"
+            statusMessage = .loginItemFailed(error.localizedDescription)
         }
         refreshLaunchAtLogin()
         if enabled && LoginItem.needsApproval {
-            statusMessage = "เปิดสวิตช์ hidetouchbar ใน System Settings > General > Login Items"
+            statusMessage = .loginItemNeedsApproval
             LoginItem.openSystemSettings()
         }
     }

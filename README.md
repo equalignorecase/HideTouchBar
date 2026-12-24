@@ -11,6 +11,7 @@
 - **กำหนดปุ่มลัดได้ทุกปุ่ม:** รองรับทั้งปุ่ม Modifier เดี่ยว (`Left/Right Command`, `Option`, `Control`, `Shift`, `Fn`, `Caps Lock`), ปุ่มเดี่ยวทั่วไป (`F1-F20`, `` ` ``, `Space`, `Esc`, `Delete`, Numpad) และปุ่มผสม ค่าเริ่มต้นคือ `Left Command` กด 2 ครั้ง
 - **ปิด Touch Bar อัตโนมัติ:** คอยสั่งดับหน้าจอ Touch Bar กลับทันทีเมื่อมีเหตุการณ์ปลุกหน้าจอ เช่น หลัง Login หรือตื่นจาก Sleep (สามารถเปิดหรือปิดตัวเลือกนี้ได้ในหน้าตั้งค่า)
 - **เปิดอัตโนมัติเมื่อ Login:** เปิดหรือปิดได้จากสวิตช์ในหน้า UI หรือใน System Settings > General > Login Items
+- **รองรับภาษาไทยและภาษาอังกฤษ:** สลับภาษาได้จากหน้าตั้งค่า มีผลทันทีทั้งหน้าต่างและเมนู (ค่าเริ่มต้นคือภาษาไทย)
 - **รองรับการใช้งานผ่าน Terminal (CLI):** สั่ง `off`, `on` หรือ `toggle` ได้จากบรรทัดคำสั่ง
 
 ## ความต้องการของระบบ
@@ -85,6 +86,7 @@ open -a /Applications/hidetouchbar.app
 - `Sources/TouchBarController.swift` - ส่วนเชื่อมต่อ `DFRBrightness` และ `DFRFoundation`
 - `Sources/HotKeyManager.swift` - จัดการ Global Hotkey, Double-tap และการแปลงชื่อปุ่ม
 - `Sources/AppState.swift` - เก็บสถานะและบันทึกค่าลง `UserDefaults`
+- `Sources/Localization.swift` - ตัวเลือกภาษาและข้อความแจ้งสถานะภาษาไทย/อังกฤษ
 - `Sources/LoginItem.swift` - เปิดแอปอัตโนมัติเมื่อ Login ผ่าน `SMAppService`
 - `Sources/SettingsView.swift` - หน้าต่าง UI ตั้งค่าและตัวบันทึกปุ่มลัด
 - `Sources/AppDelegate.swift` - จัดการ Menu Bar, หน้าต่างตั้งค่า และตัวรับแจ้งเตือนจากระบบ

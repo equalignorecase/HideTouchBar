@@ -17,16 +17,17 @@ struct SettingsView: View {
 
             if let message = state.statusMessage {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(message)
+                    Text(message.text(in: state.language))
                         .font(.caption)
                         .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                     if state.needsAccessibility {
                         HStack(spacing: 8) {
-                            Button("ขอสิทธิ์ Accessibility") {
+                            Button(t("ขอสิทธิ์ Accessibility", "Request Accessibility")) {
                                 HotKeyManager.requestAccessibilityPermission()
                             }
                             .font(.caption)
-                            Button("เปิดตั้งค่าระบบ") {
+                            Button(t("เปิดตั้งค่าระบบ", "Open System Settings")) {
                                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
                                     NSWorkspace.shared.open(url)
                                 }
@@ -40,17 +41,17 @@ struct SettingsView: View {
             Spacer(minLength: 0)
 
             HStack {
-                Text("เวอร์ชัน 1.0 • เมนูบาร์แอป")
+                Text(t("เวอร์ชัน 1.0 • เมนูบาร์แอป", "Version 1.0 • Menu bar app"))
                     .font(.caption)
                     .foregroundColor(.secondary)
                 Spacer()
-                Button("ปิดแอป") {
+                Button(t("ปิดแอป", "Quit App")) {
                     NSApp.terminate(nil)
                 }
             }
         }
         .padding(20)
-        .frame(width: 430, height: 460)
+        .frame(width: 430, height: 520)
         .onDisappear {
             stopRecording()
         }
@@ -70,7 +71,9 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("hidetouchbar")
                     .font(.title3.weight(.semibold))
-                Text(state.isTouchBarHidden ? "สถานะ: ปิด Touch Bar อยู่" : "สถานะ: เปิด Touch Bar อยู่")
+                Text(state.isTouchBarHidden
+                    ? t("สถานะ: ปิด Touch Bar อยู่", "Status: Touch Bar is off")
+                    : t("สถานะ: เปิด Touch Bar อยู่", "Status: Touch Bar is on"))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
@@ -86,9 +89,9 @@ struct SettingsView: View {
     private var toggleCard: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("ซ่อน / ปิดไฟ Touch Bar")
+                Text(t("ซ่อน / ปิดไฟ Touch Bar", "Hide / Turn Off Touch Bar"))
                     .font(.headline)
-                Text("กดสวิตช์หรือใช้ปุ่มลัดเพื่อสลับได้ทันที")
+                Text(t("กดสวิตช์หรือใช้ปุ่มลัดเพื่อสลับได้ทันที", "Use the switch or the shortcut to toggle instantly"))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -117,7 +120,7 @@ struct SettingsView: View {
     private var shortcutSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("ปุ่มลัดเปิด–ปิด Touch Bar")
+                Text(t("ปุ่มลัดเปิด–ปิด Touch Bar", "Touch Bar Shortcut"))
                     .font(.headline)
                 Spacer()
                 Picker(
@@ -127,12 +130,12 @@ struct SettingsView: View {
                         set: { state.setTapCount($0) }
                     )
                 ) {
-                    Text("กด 2 ครั้ง").tag(2)
-                    Text("กด 1 ครั้ง").tag(1)
+                    Text(t("กด 2 ครั้ง", "Double-tap")).tag(2)
+                    Text(t("กด 1 ครั้ง", "Single tap")).tag(1)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 165)
+                .fixedSize()
             }
 
             HStack(spacing: 8) {
@@ -175,16 +178,16 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
 
                 if state.isRecordingShortcut {
-                    Button("ยกเลิก") {
+                    Button(t("ยกเลิก", "Cancel")) {
                         stopRecording()
                     }
                 } else {
-                    Button("ล้าง") {
+                    Button(t("ล้าง", "Clear")) {
                         state.updateShortcut(nil)
                     }
                     .disabled(state.shortcut == nil)
 
-                    Button("ค่าเริ่มต้น") {
+                    Button(t("ค่าเริ่มต้น", "Default")) {
                         state.updateShortcut(.defaultShortcut)
                     }
                 }
@@ -193,36 +196,59 @@ struct SettingsView: View {
             Text(shortcutHelperText)
                 .font(.caption)
                 .foregroundColor(isSinglePrintableActive ? .orange : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var optionsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle(
-                "ปิด Touch Bar อัตโนมัติเมื่อเครื่องตื่นจาก Sleep",
+                t("ปิด Touch Bar อัตโนมัติเมื่อเครื่องตื่นจาก Sleep", "Turn off the Touch Bar when the Mac wakes from sleep"),
                 isOn: Binding(
                     get: { state.autoHideOnWake },
                     set: { state.setAutoHideOnWake($0) }
                 )
             )
             Toggle(
-                "เปิด hidetouchbar อัตโนมัติเมื่อ Login",
+                t("เปิด hidetouchbar อัตโนมัติเมื่อ Login", "Open hidetouchbar at login"),
                 isOn: Binding(
                     get: { state.launchAtLogin },
                     set: { state.setLaunchAtLogin($0) }
                 )
             )
+            HStack {
+                Text(t("ภาษา (Language)", "Language (ภาษา)"))
+                Spacer()
+                Picker(
+                    "",
+                    selection: Binding(
+                        get: { state.language },
+                        set: { state.setLanguage($0) }
+                    )
+                ) {
+                    ForEach(AppLanguage.allCases, id: \.self) { language in
+                        Text(language.nativeName).tag(language)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
         }
+    }
+
+    private func t(_ thai: String, _ english: String) -> String {
+        state.language.text(thai, english)
     }
 
     private var shortcutButtonTitle: String {
         if state.isRecordingShortcut {
-            return "กดปุ่มใดก็ได้ที่ต้องการ..."
+            return t("กดปุ่มใดก็ได้ที่ต้องการ...", "Press any key...")
         }
         if let shortcut = state.shortcut {
             return shortcut.displayString
         }
-        return "ยังไม่ได้ตั้งปุ่มลัด"
+        return t("ยังไม่ได้ตั้งปุ่มลัด", "No shortcut set")
     }
 
     private var isSinglePrintableActive: Bool {
@@ -231,15 +257,15 @@ struct SettingsView: View {
 
     private var shortcutHelperText: String {
         if state.isRecordingShortcut {
-            return "กดปุ่มที่ต้องการ 1 ครั้งเพื่อบันทึก (เช่น Command, Option, Control, Shift, F1–F12 หรือปุ่มผสม)"
+            return t("กดปุ่มที่ต้องการ 1 ครั้งเพื่อบันทึก (เช่น Command, Option, Control, Shift, F1–F12 หรือปุ่มผสม)", "Press the key once to save it (Command, Option, Control, Shift, F1–F12, or a combination)")
         }
         if isSinglePrintableActive {
-            return "ตั้งเป็นปุ่มตัวอักษรเดี่ยว ปุ่มนี้จะถูกดักจับแทนการพิมพ์ปกติ"
+            return t("ตั้งเป็นปุ่มตัวอักษรเดี่ยว ปุ่มนี้จะถูกดักจับแทนการพิมพ์ปกติ", "This is a single character key. It will trigger the shortcut instead of typing")
         }
         if state.preferredTapCount == 2 {
-            return "โหมดกด 2 ครั้ง: กดปุ่มเดิมซ้ำ 2 ครั้งติดกันภายใน 0.4 วินาทีเพื่อสลับเปิด–ปิด"
+            return t("โหมดกด 2 ครั้ง: กดปุ่มเดิมซ้ำ 2 ครั้งติดกันภายใน 0.4 วินาทีเพื่อสลับเปิด–ปิด", "Double-tap mode: press the same key twice within 0.4 seconds to toggle")
         }
-        return "คลิกที่ช่องด้านบนเพื่อตั้งค่าได้ทุกปุ่ม ทั้งปุ่มเดี่ยวและปุ่มผสม"
+        return t("คลิกที่ช่องด้านบนเพื่อตั้งค่าได้ทุกปุ่ม ทั้งปุ่มเดี่ยวและปุ่มผสม", "Click the box above to set any key or key combination")
     }
 
     private func startRecording() {

@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
     private let statusMenuItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let toggleMenuItem = NSMenuItem(title: "", action: #selector(toggleTouchBarAction), keyEquivalent: "")
+    private let settingsMenuItem = NSMenuItem(title: "", action: #selector(openSettingsAction), keyEquivalent: ",")
+    private let quitMenuItem = NSMenuItem(title: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
     private let openWindowOnLaunch: Bool
 
@@ -69,6 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
                 self.applyHotKeyRegistration(self.state.shortcut)
             }
         }
+        state.onLanguageChanged = { [weak self] in
+            self?.refreshMenuAndIcon()
+        }
     }
 
     private func setupStatusBar() {
@@ -82,22 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         toggleMenuItem.target = self
         menu.addItem(toggleMenuItem)
 
-        let settingsItem = NSMenuItem(
-            title: "ตั้งค่าและกำหนดปุ่มลัด...",
-            action: #selector(openSettingsAction),
-            keyEquivalent: ","
-        )
-        settingsItem.target = self
-        menu.addItem(settingsItem)
+        settingsMenuItem.target = self
+        menu.addItem(settingsMenuItem)
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(
-            title: "ออก (Quit)",
-            action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q"
-        )
-        menu.addItem(quitItem)
+        menu.addItem(quitMenuItem)
 
         statusItem.menu = menu
     }
@@ -117,10 +112,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             state.statusMessage = nil
         case .needsAccessibility:
             state.needsAccessibility = true
-            state.statusMessage = "ปุ่ม Modifier เดี่ยวต้องอนุญาต Accessibility เพื่อให้ทำงานในทุกแอป"
+            state.statusMessage = .accessibilityRequired
         case .conflict:
             state.needsAccessibility = false
-            state.statusMessage = "ปุ่มลัดนี้ถูกแอปอื่นใช้งานอยู่ ลองเลือกปุ่มอื่น"
+            state.statusMessage = .shortcutConflict
         }
     }
 
@@ -160,20 +155,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
 
     private func applyTouchBarState(hidden: Bool) {
         guard TouchBarController.isSupported else {
-            state.statusMessage = "เครื่องนี้ไม่รองรับ DFRBrightness / DFRFoundation"
+            state.statusMessage = .unsupportedMac
             return
         }
         if !TouchBarController.set(on: !hidden) {
-            state.statusMessage = "ระบบปฏิเสธคำสั่งเปลี่ยนสถานะ Touch Bar"
-        } else if state.statusMessage == "ระบบปฏิเสธคำสั่งเปลี่ยนสถานะ Touch Bar" {
+            state.statusMessage = .touchBarRefused
+        } else if state.statusMessage == .touchBarRefused {
             state.statusMessage = nil
         }
     }
 
     private func refreshMenuAndIcon() {
+        let language = state.language
         if let button = statusItem.button {
             let symbolName = state.isTouchBarHidden ? "lightbulb.slash" : "lightbulb"
-            let description = state.isTouchBarHidden ? "Touch Bar ปิดอยู่" : "Touch Bar เปิดอยู่"
+            let description = state.isTouchBarHidden
+                ? language.text("Touch Bar ปิดอยู่", "Touch Bar is off")
+                : language.text("Touch Bar เปิดอยู่", "Touch Bar is on")
             if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: description) {
                 image.isTemplate = true
                 button.image = image
@@ -183,10 +181,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
         }
 
         statusMenuItem.title = state.isTouchBarHidden
-            ? "สถานะ: ปิด Touch Bar อยู่"
-            : "สถานะ: เปิด Touch Bar อยู่"
+            ? language.text("สถานะ: ปิด Touch Bar อยู่", "Status: Touch Bar is off")
+            : language.text("สถานะ: เปิด Touch Bar อยู่", "Status: Touch Bar is on")
+        settingsMenuItem.title = language.text("ตั้งค่าและกำหนดปุ่มลัด...", "Settings and Shortcut...")
+        quitMenuItem.title = language.text("ออก (Quit)", "Quit")
 
-        let baseTitle = state.isTouchBarHidden ? "เปิด Touch Bar" : "ปิด Touch Bar"
+        let baseTitle = state.isTouchBarHidden
+            ? language.text("เปิด Touch Bar", "Turn On Touch Bar")
+            : language.text("ปิด Touch Bar", "Turn Off Touch Bar")
 
         if let shortcut = state.shortcut {
             if !shortcut.menuKeyEquivalent.isEmpty {
