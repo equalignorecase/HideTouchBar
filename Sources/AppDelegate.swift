@@ -212,6 +212,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, @unchecked Sendable {
             window.title = "hidetouchbar"
             window.styleMask = [.titled, .closable, .miniaturizable]
             window.isReleasedWhenClosed = false
+            // Open on the Space in use, including over a full-screen app, instead of
+            // switching back to the Space where the window was first shown.
+            window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
             window.center()
             settingsWindow = window
         }
